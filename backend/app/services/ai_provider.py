@@ -55,9 +55,14 @@ class GeminiProvider(AIProvider):
                 ]
             }]
         }
-        resp = requests.post(url, json=body, timeout=20)
-        resp.raise_for_status()
-        text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+        try:
+            resp = requests.post(url, json=body, timeout=20)
+            resp.raise_for_status()
+            text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+        except (requests.Timeout, requests.RequestException, KeyError, IndexError):
+            # The AI service is slow, unreachable, or returned something we
+            # can't parse -- degrade gracefully instead of failing the request.
+            return IdentificationResult(weed_name="Unknown weed", confidence=0.0)
         return _parse_identification(text)
 
 

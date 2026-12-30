@@ -22,6 +22,8 @@ def identify(body: IdentifyIn, user: str = Depends(get_current_user_email)):
         raise HTTPException(status_code=404, detail="Photo not found")
 
     path = os.path.join(settings.UPLOAD_DIR, photo["filename"])
+    if os.path.getsize(path) > settings.MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=400, detail="Photo is too large to identify")
     with open(path, "rb") as f:
         image_bytes = f.read()
 
