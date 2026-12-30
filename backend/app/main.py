@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from .core.config import settings
-from .routers import auth, catalogue, dashboard, export, fields, observations, photos, treatments
+from .routers import auth, catalogue, dashboard, export, fields, identify, observations, photos, treatments
 
 app = FastAPI(title="Weed Record Manager API", version="1.0.0")
 
@@ -14,6 +14,7 @@ app.include_router(catalogue.router)
 app.include_router(treatments.router)
 app.include_router(dashboard.router)
 app.include_router(export.router)
+app.include_router(identify.router)
 
 app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
 
