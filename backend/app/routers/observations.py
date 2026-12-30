@@ -4,8 +4,9 @@ from typing import Optional
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException
 
+from ..core.config import settings
 from ..core.db import get_db
-from ..models.schemas import ObservationIn, ObservationOut
+from ..models.schemas import ObservationIn, ObservationOut, ObservationPage
 from .deps import get_current_user_email
 
 router = APIRouter(prefix="/observations", tags=["observations"])
@@ -39,15 +40,21 @@ def create_observation(body: ObservationIn, user: str = Depends(get_current_user
     return _to_out(doc)
 
 
-@router.get("", response_model=list[ObservationOut])
+@router.get("", response_model=ObservationPage)
 def list_observations(
     field_id: Optional[str] = None,
     weed_name: Optional[str] = None,
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
+    page: int = 1,
     user: str = Depends(get_current_user_email),
 ):
-    """FYP-27: search and filter observations by field, date and weed."""
+    """FYP-27: search and filter observations by field, date and weed.
+    FYP-32: paginated with a fixed page size, so the list stays fast as
+    records grow -- filters above still apply together with paging."""
+    if page < 1:
+        raise HTTPException(status_code=400, detail="page must be 1 or greater")
+
     db = get_db()
     query: dict = {"owner": user}
     if field_id:
@@ -62,5 +69,11 @@ def list_observations(
             date_query["$lte"] = datetime.fromisoformat(date_to)
         query["created_at"] = date_query
 
-    cursor = db.observations.find(query).sort("created_at", -1)
-    return [_to_out(d) for d in cursor]
+    page_size = settings.OBSERVATIONS_PAGE_SIZE
+    skip = (page - 1) * page_size
+    cursor = db.observations.find(query).sort("created_at", -1).skip(skip).limit(page_size + 1)
+    rows = list(cursor)
+
+    has_next = len(rows) > page_size
+    items = [_to_out(d) for d in rows[:page_size]]
+    return ObservationPage(items=items, page=page, page_size=page_size, has_next=has_next)

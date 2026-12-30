@@ -46,6 +46,13 @@ class ObservationOut(ObservationIn):
     ai_confirmed: bool = False
 
 
+class ObservationPage(BaseModel):
+    items: list[ObservationOut]
+    page: int
+    page_size: int
+    has_next: bool
+
+
 class TreatmentIn(BaseModel):
     herbicide: str
     date: str
