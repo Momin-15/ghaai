@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Weed Record Manager</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<script src="vendor/react.production.min.js"></script>
+<script src="vendor/react-dom.production.min.js"></script>
+<script src="vendor/babel.min.js"></script>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f6f7f5; color: #1f2a1f; }
+  header { background: #2e5d34; color: white; padding: 1rem 1.5rem; }
+  nav button { background: none; border: none; color: white; font-size: 1rem; margin-right: 1rem; cursor: pointer; padding: 0.25rem 0; }
+  nav button.active { border-bottom: 2px solid white; font-weight: 600; }
+  main { max-width: 760px; margin: 1.5rem auto; padding: 0 1rem; }
+  .card { background: white; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  input, select { display: block; width: 100%; padding: 0.5rem; margin: 0.35rem 0 0.75rem; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+  button.primary { background: #2e5d34; color: white; border: none; padding: 0.55rem 1.1rem; border-radius: 4px; cursor: pointer; }
+  label { font-size: 0.85rem; color: #555; }
+  .row { display: flex; justify-content: space-between; align-items: center; }
+  .pill { background: #e8f0e9; border-radius: 999px; padding: 0.15rem 0.6rem; font-size: 0.8rem; }
+  .error { color: #a33; }
+  img.thumb { max-width: 120px; border-radius: 6px; margin: 0.4rem 0.4rem 0 0; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+
+const API = "http://localhost:8000";
+
+function useAuth() {
+  const [token, setToken] = React.useState(localStorage.getItem("token") || "");
+  const save = (t) => { localStorage.setItem("token", t); setToken(t); };
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  return { token, save, headers };
+}
+
+function LoginForm({ onLoggedIn }) {
+  const [email, setEmail] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [mode, setMode] = React.useState("login");
+  const [error, setError] = React.useState("");
+
+  async function submit(e) {
+    e.preventDefault();
+    setError("");
+    const path = mode === "login" ? "/auth/login" : "/auth/register";
+    const res = await fetch(API + path, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    if (!res.ok) { setError((await res.json()).detail || "Something went wrong"); return; }
+    if (mode === "register") { setMode("login"); setError("Registered -- now log in."); return; }
+    const data = await res.json();
+    onLoggedIn(data.access_token);
+  }
+
+  return (
+    <div className="card">
+      <h2>{mode === "login" ? "Log in" : "Register"}</h2>
+      <form onSubmit={submit}>
+        <label>Email</label>
+        <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" required />
+        <label>Password</label>
+        <input value={password} onChange={(e) => setPassword(e.target.value)} type="password" required />
+        {error && <p className="error">{error}</p>}
+        <button className="primary" type="submit">{mode === "login" ? "Log in" : "Register"}</button>
+        <button type="button" onClick={() => setMode(mode === "login" ? "register" : "login")}
+                style={{ marginLeft: "0.6rem", background: "none", border: "none", color: "#2e5d34", cursor: "pointer" }}>
+          {mode === "login" ? "Need an account?" : "Have an account?"}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function FieldsPanel({ headers }) {
+  const [fields, setFields] = React.useState([]);
+  const [form, setForm] = React.useState({ name: "", crop: "", area: "", location: "" });
+
+  const load = React.useCallback(() => {
+    fetch(API + "/fields", { headers }).then((r) => r.json()).then(setFields);
+  }, [headers]);
+
+  React.useEffect(load, [load]);
+
+  async function addField(e) {
+    e.preventDefault();
+    await fetch(API + "/fields", {
+      method: "POST", headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ ...form, area: parseFloat(form.area) }),
+    });
+    setForm({ name: "", crop: "", area: "", location: "" });
+    load();
+  }
+
+  return (
+    <div>
+      <div className="card">
+        <h2>Add a field</h2>
+        <form onSubmit={addField}>
+          <label>Name</label>
+          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+          <label>Crop</label>
+          <input value={form.crop} onChange={(e) => setForm({ ...form, crop: e.target.value })} required />
+          <label>Area (acres)</label>
+          <input value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} type="number" step="0.1" required />
+          <label>Location</label>
+          <input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} required />
+          <button className="primary" type="submit">Save field</button>
+        </form>
+      </div>
+      {fields.map((f) => (
+        <div className="card" key={f.id}>
+          <div className="row"><strong>{f.name}</strong><span className="pill">{f.crop}</span></div>
+          <p>{f.area} acres &middot; {f.location}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Dashboard({ headers }) {
+  const [data, setData] = React.useState(null);
+  React.useEffect(() => {
+    fetch(API + "/dashboard", { headers }).then((r) => r.json()).then(setData);
+  }, [headers]);
+  if (!data) return <p>Loading...</p>;
+  return (
+    <div className="card">
+      <h2>Dashboard</h2>
+      <p>Fields: <strong>{data.total_fields}</strong></p>
+      <p>Observations: <strong>{data.total_observations}</strong></p>
+      <p>By severity:</p>
+      <ul>
+        {Object.entries(data.severity_counts).map(([k, v]) => <li key={k}>{k}: {v}</li>)}
+      </ul>
+      <a href={API + "/export/observations.csv"} target="_blank">Export CSV</a>
+      {" | "}
+      <a href={API + "/export/observations.pdf"} target="_blank">Export PDF</a>
+    </div>
+  );
+}
+
+function App() {
+  const { token, save, headers } = useAuth();
+  const [tab, setTab] = React.useState("fields");
+
+  if (!token) return <main><LoginForm onLoggedIn={save} /></main>;
+
+  return (
+    <div>
+      <header>
+        <strong>Weed Record Manager</strong>
+        <button onClick={() => { localStorage.removeItem("token"); window.location.reload(); }}
+                style={{ float: "right", background: "none", border: "1px solid white", color: "white", borderRadius: 4, padding: "0.2rem 0.6rem", cursor: "pointer" }}>
+          Log out
+        </button>
+      </header>
+      <main>
+        <nav style={{ marginBottom: "1rem" }}>
+          <button className={tab === "fields" ? "active" : ""} onClick={() => setTab("fields")} style={{ color: "#2e5d34" }}>Fields</button>
+          <button className={tab === "dashboard" ? "active" : ""} onClick={() => setTab("dashboard")} style={{ color: "#2e5d34" }}>Dashboard</button>
+        </nav>
+        {tab === "fields" ? <FieldsPanel headers={headers} /> : <Dashboard headers={headers} />}
+      </main>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
